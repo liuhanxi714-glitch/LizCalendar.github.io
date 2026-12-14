@@ -455,42 +455,26 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
       <p>Xitong Log · 项目跟进日程</p>
     </div>
 
-    <!-- 邀请码登录 -->
+    <!-- 工作室邮箱登录 -->
     <div id="stepInvite" class="auth-step active">
       <div class="field">
-        <label>邀请码 Invite Code</label>
-        <input id="inviteInput" placeholder="输入你的专属邀请码" autocomplete="off">
+        <label>工作室邮箱</label>
+        <input id="loginEmail" type="email" value="auralogx_admin@163.com" readonly autocomplete="email">
       </div>
-      <button class="btn-primary" id="inviteBtn" onclick="verifyInvite()">登录 Enter</button>
-      <div class="auth-tip">每个成员有一个专属邀请码，由管理员分配</div>
+      <button class="btn-primary" id="sendCodeBtn" onclick="sendLoginCode()">获取验证码</button>
+      <div class="field" id="codeField" style="display:none;">
+        <label>邮箱验证码</label>
+        <input id="loginCode" inputmode="numeric" autocomplete="one-time-code" placeholder="输入收到的验证码">
+      </div>
+      <div class="field" id="newPasswordField" style="display:none;">
+        <label>首次使用：设置登录密码</label>
+        <input id="newPassword" type="password" autocomplete="new-password" minlength="12" placeholder="至少 12 位，仅用于开通账号">
+      </div>
+      <button class="btn-primary" id="verifyCodeBtn" style="display:none;" onclick="verifyLoginCode()">登录</button>
+      <div class="auth-tip">登录后可管理日程、待办和文件。</div>
     </div>
 
-    <div class="auth-error" id="inviteError"></div>
-
-    <!-- 团队凭证初始化（一次性，仅管理员使用） -->
-    <div class="cred-init">
-      <button class="cred-init-toggle" id="credInitToggle" onclick="toggleCredInit()">⚙</button>
-      <div class="cred-init-panel" id="credInitPanel" style="display:none;">
-        <div class="cred-init-title">团队文件凭证初始化（一次性）</div>
-        <div class="field">
-          <label>团队邮箱 Email</label>
-          <input id="credEmail" placeholder="团队专用邮箱" type="email" value="aurulog_document@163.com">
-        </div>
-        <div class="field">
-          <label>密码 Password</label>
-          <input id="credPassword" placeholder="设置密码" type="password">
-        </div>
-        <div class="field">
-          <label>邮箱验证码 Code</label>
-          <div style="display:flex;gap:8px;">
-            <input id="credCode" placeholder="6位验证码" style="flex:1;">
-            <button type="button" id="credSendBtn" class="btn-secondary" style="flex:0 0 auto;width:auto;padding:0 16px;" onclick="sendCredCode()">获取验证码</button>
-          </div>
-        </div>
-        <div class="cred-error" id="credError"></div>
-        <button class="btn-primary" onclick="initCred()">注册并启用文件上传</button>
-      </div>
-    </div>
+    <div class="auth-error" id="loginError"></div>
   </div>
 </div>
 
@@ -509,7 +493,7 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
       <div class="user-avatar" id="avatar"></div>
       <div>
         <div class="user-name" id="userName"></div>
-        <div class="user-role" id="userRole"></div>
+        <div class="user-role" id="userRole">个人工作室</div>
       </div>
     </div>
     <button class="logout-btn" onclick="logout()">退出</button>
@@ -524,28 +508,14 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
         <span class="ico">✅</span> 待办 Todos
         <span class="count" id="todoCount">0</span>
       </button>
-      <button class="nav-item" id="navAI" style="display:none;" onclick="navTo('ai')">
+      <button class="nav-item" id="navAI" onclick="navTo('ai')">
         <span class="ico">🤖</span> AI 口述 AI
-      </button>
-      <button class="nav-item" onclick="navTo('team')">
-        <span class="ico">👥</span> 团队 Team
       </button>
       <button class="nav-item" onclick="navTo('quadrant')">
         <span class="ico">🎯</span> 四象限 Priority
       </button>
       <button class="nav-item" onclick="navTo('docs')">
         <span class="ico">📁</span> 文档库 Docs
-      </button>
-      <div class="sidebar-title">视图 View</div>
-      <button class="nav-item" id="navPersonal" onclick="setScope('personal')">
-        <span class="ico">👤</span> 个人日程 Personal
-      </button>
-      <button class="nav-item" id="navTeam" onclick="setScope('team')">
-        <span class="ico">🏢</span> 团队日程 Team
-      </button>
-      <div class="sidebar-title">邀请 Invite</div>
-      <button class="nav-item" onclick="showInviteManage()">
-        <span class="ico">🔑</span> 邀请码管理
       </button>
     </div>
 
@@ -595,27 +565,6 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
   </div>
 </div>
 
-<!-- 邀请码管理弹窗 -->
-<div class="modal-mask" id="inviteModal">
-  <div class="modal">
-    <h3>邀请码管理 Invite Codes</h3>
-    <div id="inviteList" style="margin-bottom:16px;font-size:13px;color:var(--muted);"></div>
-    <div class="field">
-      <label>员工姓名 Name</label>
-      <input id="newInviteName" placeholder="如：张三（绑定到邀请码）">
-    </div>
-    <div class="field">
-      <label>角色 Role</label>
-      <select id="newInviteRole" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;outline:none;">
-        <option value="member">成员 Member</option>
-        <option value="admin">管理员 Admin</option>
-      </select>
-    </div>
-    <button class="btn-primary" onclick="createInviteCode()">生成新邀请码</button>
-    <button class="btn-ghost" onclick="closeInviteModal()">关闭</button>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
 
 <script>
@@ -636,14 +585,11 @@ try {
 }
 
 // ===== 全局状态 =====
-let currentUser = null;   // { name, role, memberId }
-let currentRole = 'member';
+let currentUser = null;
 let currentView = 'month';
-let currentScope = 'personal';
 let currentDate = new Date();
 let allEvents = [];
 let allTodos = [];
-let allMembers = [];
 let allDocs = [];
 let editingEventId = null;
 
@@ -662,158 +608,97 @@ function fmtDateTimeLocal(d) {
 function fmtShort(d) { return (d.getMonth()+1) + '/' + d.getDate(); }
 function weekDayCN(d) { return ['日','一','二','三','四','五','六'][d.getDay()]; }
 
-// ===== 登录流程（邀请码登录） =====
-async function verifyInvite() {
-  const code = document.getElementById('inviteInput').value.trim();
-  const err = document.getElementById('inviteError');
-  if (!code) { err.textContent = '请输入邀请码'; return; }
-  const { data, error } = await cloud.database.from('invite_codes').select('*').eq('code', code).maybeSingle();
-  if (error || !data) { err.textContent = '邀请码无效'; return; }
-  if (data.expires_at && new Date(data.expires_at) < new Date()) { err.textContent = '邀请码已过期'; return; }
-  if (data.used_count >= data.max_uses) { err.textContent = '邀请码已用完'; return; }
-
-  // 身份 = 邀请码绑定的姓名 + 角色
-  const name = data.display_name || '成员';
-  const role = data.role || 'member';
-  const memberId = 'm_' + data.id;
-
-  currentUser = { name, role, memberId };
-  currentRole = role;
-
-  // 持久化会话
-  localStorage.setItem('xitong_session', JSON.stringify({ name, role, memberId, inviteId: data.id }));
-
-  // 确保成员记录存在
-  await ensureMember();
-
-  err.textContent = '';
-  showApp();
-}
-
-async function ensureMember() {
-  const memberId = currentUser.memberId;
-  const { data } = await cloud.database.from('members').select('*').eq('owner_id', memberId).maybeSingle();
-  if (!data) {
-    await cloud.database.from('members').insert({
-      owner_id: memberId,
-      display_name: currentUser.name,
-      role: currentRole,
-    });
-  } else if (data.display_name !== currentUser.name || data.role !== currentRole) {
-    await cloud.database.from('members').update({ display_name: currentUser.name, role: currentRole }).eq('owner_id', memberId);
+// ===== 工作室邮箱登录 =====
+let pendingLoginOtp = null;
+async function sendLoginCode() {
+  const emailInput = document.getElementById('loginEmail');
+  const email = emailInput.value.trim().toLowerCase();
+  const err = document.getElementById('loginError');
+  if (!email || !emailInput.checkValidity()) { err.textContent = '请输入有效邮箱'; return; }
+  if (!cloud) { err.textContent = '云服务暂不可用，请刷新页面重试'; return; }
+  const btn = document.getElementById('sendCodeBtn');
+  btn.disabled = true;
+  try {
+    const sent = await cloud.auth.sendOtp({ email });
+    if (sent.error) throw sent.error;
+    pendingLoginOtp = { email, ...sent.data };
+    document.getElementById('codeField').style.display = '';
+    document.getElementById('newPasswordField').style.display = sent.data.isExistingUser ? 'none' : '';
+    document.getElementById('verifyCodeBtn').style.display = '';
+    err.textContent = '';
+    toast('验证码已发送');
+  } catch (e) {
+    err.textContent = '发送失败：' + (e.message || e);
+  } finally {
+    btn.disabled = false;
   }
 }
-
+async function verifyLoginCode() {
+  const err = document.getElementById('loginError');
+  const code = document.getElementById('loginCode').value.trim();
+  if (!pendingLoginOtp || !code) { err.textContent = '请先获取并输入验证码'; return; }
+  const password = document.getElementById('newPassword').value;
+  if (!pendingLoginOtp.isExistingUser && password.length < 12) { err.textContent = '首次使用请设置至少 12 位密码'; return; }
+  const btn = document.getElementById('verifyCodeBtn');
+  btn.disabled = true;
+  try {
+    const completed = await cloud.auth.verifyOtp({
+      email: pendingLoginOtp.email,
+      verificationId: pendingLoginOtp.verificationId,
+      isExistingUser: pendingLoginOtp.isExistingUser,
+      token: code,
+      password: pendingLoginOtp.isExistingUser ? undefined : password,
+    });
+    if (completed.error) throw completed.error;
+    const user = completed.data?.user || (await cloud.auth.getSession()).data?.user;
+    if (!user?.id) throw new Error('无法读取登录会话');
+    pendingLoginOtp = null;
+    currentUser = { name: '工作室', memberId: user.id, email: user.email || '' };
+    err.textContent = '';
+    showApp();
+  } catch (e) {
+    err.textContent = '登录失败：' + (e.message || e);
+  } finally {
+    btn.disabled = false;
+  }
+}
 function showApp() {
   document.getElementById('authView').style.display = 'none';
   document.getElementById('appView').classList.add('active');
-  const name = currentUser.name || '成员';
-  document.getElementById('avatar').textContent = (name[0] || 'U').toUpperCase();
-  document.getElementById('userName').textContent = name;
-  document.getElementById('userRole').textContent = currentRole === 'admin' ? '管理员' : '成员';
-  // AI 口述入口仅管理员可见
-  document.getElementById('navAI').style.display = currentRole === 'admin' ? '' : 'none';
+  document.getElementById('avatar').textContent = '曦';
+  document.getElementById('userName').textContent = '工作室';
+  document.getElementById('userRole').textContent = '个人工作室';
   loadAll();
 }
-
 async function logout() {
-  localStorage.removeItem('xitong_session');
+  await cloud.auth.signOut();
   location.reload();
-}
-
-// ===== 团队文件凭证初始化（一次性注册） =====
-function toggleCredInit() {
-  const panel = document.getElementById('credInitPanel');
-  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-}
-
-let pendingCredOtp = null;
-async function sendCredCode() {
-  const email = document.getElementById('credEmail').value.trim();
-  const err = document.getElementById('credError');
-  if (!email) { err.textContent = '请输入团队邮箱'; return; }
-  if (!cloud || window.__cloudInitError) {
-    err.textContent = '云服务未初始化：' + (window.__cloudInitError || '请刷新页面重试');
-    return;
-  }
-  const btn = document.getElementById('credSendBtn');
-  btn.disabled = true;
-  btn.textContent = '发送中...';
-  try {
-    const sent = await cloud.auth.sendOtp({ email });
-    if (sent.error) { err.textContent = sent.error.message; btn.disabled = false; btn.textContent = '获取验证码'; return; }
-    pendingCredOtp = { email, verificationId: sent.data.verificationId, isExistingUser: sent.data.isExistingUser };
-    err.textContent = '';
-    toast('验证码已发送到团队邮箱');
-    let cd = 60;
-    const timer = setInterval(() => {
-      cd--;
-      btn.textContent = cd + 's';
-      if (cd <= 0) { clearInterval(timer); btn.textContent = '获取验证码'; btn.disabled = false; }
-    }, 1000);
-  } catch (e) {
-    err.textContent = '发送失败：' + (e && e.message ? e.message : e);
-    btn.disabled = false;
-    btn.textContent = '获取验证码';
-  }
-}
-
-async function initCred() {
-  const email = document.getElementById('credEmail').value.trim();
-  const password = document.getElementById('credPassword').value;
-  const code = document.getElementById('credCode').value.trim();
-  const err = document.getElementById('credError');
-  if (!email || !password || !code) { err.textContent = '请填写邮箱、密码和验证码'; return; }
-  if (!pendingCredOtp || pendingCredOtp.email !== email) { err.textContent = '请先获取验证码'; return; }
-
-  // 验证 OTP 并一次性完成带密码注册（新用户）
-  try {
-    const completed = await cloud.auth.verifyOtp({
-      email,
-      verificationId: pendingCredOtp.verificationId,
-      isExistingUser: pendingCredOtp.isExistingUser,
-      token: code,
-      password: pendingCredOtp.isExistingUser ? undefined : password,
-    });
-    if (completed.error) { err.textContent = completed.error.message; return; }
-  } catch (e) {
-    err.textContent = '注册失败：' + (e && e.message ? e.message : e);
-    return;
-  }
-
-  pendingCredOtp = null;
-  err.textContent = '';
-  toast('团队文件凭证已注册成功，请通知开发者把凭证写入代码并重新发布');
-  document.getElementById('credInitPanel').style.display = 'none';
 }
 
 // ===== 数据加载 =====
 async function loadAll() {
-  await Promise.all([loadEvents(), loadTodos(), loadMembers(), loadDocs()]);
+  await Promise.all([loadEvents(), loadTodos(), loadDocs()]);
+  renderContent();
 }
 
 async function loadEvents() {
   const { data, error } = await cloud.database.from('events').select('*');
-  if (!error) allEvents = data || [];
+  if (error) { toast('日程加载失败：' + error.message); return; }
+  allEvents = data || [];
 }
 
 async function loadTodos() {
   const { data, error } = await cloud.database.from('todos').select('*').order('created_at', { ascending: false });
-  if (!error) {
-    allTodos = data || [];
-    const cnt = allTodos.filter(t => !t.completed).length;
-    document.getElementById('todoCount').textContent = cnt;
-  }
-}
-
-async function loadMembers() {
-  const { data, error } = await cloud.database.from('members').select('*');
-  if (!error) allMembers = data || [];
+  if (error) { toast('待办加载失败：' + error.message); return; }
+  allTodos = data || [];
+  const cnt = allTodos.filter(t => !t.completed).length;
+  document.getElementById('todoCount').textContent = cnt;
 }
 
 async function loadDocs() {
   const { data, error } = await cloud.database.from('documents').select('*').order('created_at', { ascending: false });
-  if (!error) allDocs = data || [];
+  if (error) { toast('文件列表加载失败：' + error.message); return; }
+  allDocs = data || [];
 }
 
 // ===== 视图切换 =====
@@ -821,13 +706,6 @@ function setView(v) {
   currentView = v;
   document.querySelectorAll('.view-switch button').forEach(b => b.classList.remove('active'));
   document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).classList.add('active');
-  renderContent();
-}
-
-function setScope(s) {
-  currentScope = s;
-  document.getElementById('navPersonal').classList.toggle('active', s === 'personal');
-  document.getElementById('navTeam').classList.toggle('active', s === 'team');
   renderContent();
 }
 
@@ -846,8 +724,6 @@ function renderContent(section) {
     else renderDay();
   } else if (section === 'todos') {
     renderTodos();
-  } else if (section === 'team') {
-    renderTeam();
   } else if (section === 'quadrant') {
     renderQuadrant();
   } else if (section === 'docs') {
@@ -994,13 +870,13 @@ function getEventsForDay(day) {
   const ds = fmtDate(day);
   return allEvents.filter(e => {
     const s = new Date(e.start_time);
-    return fmtDate(s) === ds && (currentScope === 'team' || e.owner_id === currentUser.memberId);
+    return fmtDate(s) === ds && true;
   });
 }
 function getEventsForHour(day, hour) {
   return allEvents.filter(e => {
     const s = new Date(e.start_time);
-    return fmtDate(s) === fmtDate(day) && s.getHours() === hour && (currentScope === 'team' || e.owner_id === currentUser.memberId);
+    return fmtDate(s) === fmtDate(day) && s.getHours() === hour && true;
   });
 }
 
@@ -1142,33 +1018,6 @@ async function deleteTodo(id) {
   renderTodos();
 }
 
-// ===== 团队视图 =====
-function renderTeam() {
-  const content = document.getElementById('content');
-  let html = `<div class="cal-head"><div class="cal-title">团队成员 Team</div></div><div class="member-grid">`;
-
-  allMembers.forEach(m => {
-    const uid = m.owner_id;
-    const myEvents = allEvents.filter(e => e.owner_id === uid);
-    const upcoming = myEvents.filter(e => new Date(e.end_time) >= new Date()).slice(0, 5);
-    html += `<div class="member-card">
-      <div class="m-head">
-        <div class="user-avatar">${(m.display_name||'?')[0]}</div>
-        <div>
-          <div class="m-name">${escapeHtml(m.display_name || '未命名')}</div>
-        </div>
-        <span class="m-role">${m.role === 'admin' ? '管理员' : '成员'}</span>
-      </div>
-      <div class="member-events">
-        ${upcoming.length === 0 ? '<div style="color:var(--hint);">暂无近期日程</div>' : upcoming.map(e => `<div>• ${escapeHtml(e.title)} <span style="color:var(--hint)">${fmtShort(new Date(e.start_time))}</span></div>`).join('')}
-      </div>
-    </div>`;
-  });
-
-  html += `</div>`;
-  content.innerHTML = html;
-}
-
 // ===== 四象限 =====
 const QUADRANTS = {
   'urgent-important': { label: '紧急且重要', en: 'Urgent & Important', tag: 'q-urgent', color: '#e24b4a' },
@@ -1266,7 +1115,7 @@ const DOC_CATEGORIES = [
 function renderDocs() {
   const content = document.getElementById('content');
   let html = `<div class="cal-head"><div class="cal-title">项目文档库 Documents</div></div>`;
-  html += `<div style="color:var(--muted);font-size:13px;margin-bottom:16px;">按交付物类型分类整理，上传后全团队共享下载。</div>`;
+  html += `<div style="color:var(--muted);font-size:13px;margin-bottom:16px;">按交付物类型分类整理，上传后可在登录设备间查看和下载。</div>`;
   html += `<div class="doc-cats">`;
 
   DOC_CATEGORIES.forEach(cat => {
@@ -1310,28 +1159,19 @@ function formatSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + 'MB';
 }
 
-// 团队文件凭证（隐藏）：文件上传需要 auth 会话，这里用固定的团队账号静默登录。
-// TEAM_STORAGE_EMAIL / TEAM_STORAGE_PASSWORD 由管理员一次性配置。
-const TEAM_STORAGE_EMAIL = "aurulog_document@163.com";
-const TEAM_STORAGE_PASSWORD = "Liuhanxi050830";
-
 async function ensureStorageSession() {
-  const { data: session } = await cloud.auth.getSession();
-  if (session) return session.user.id;
-  if (!TEAM_STORAGE_EMAIL || !TEAM_STORAGE_PASSWORD) {
-    throw new Error('文件上传凭证未配置');
-  }
-  const res = await cloud.auth.signInWithPassword({ email: TEAM_STORAGE_EMAIL, password: TEAM_STORAGE_PASSWORD });
-  if (res.error) throw new Error('文件上传凭证登录失败');
-  return res.data.user.id;
+  const { data: session, error } = await cloud.auth.getSession();
+  if (error || !session?.user?.id) throw new Error('登录已过期，请重新登录');
+  return session.user.id;
 }
 
 async function uploadDoc(category) {
   const input = document.createElement('input');
   input.type = 'file';
   input.onchange = async () => {
-    const file = input.files[0];
+    const file = input.files?.[0];
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('文件不能超过 20 MB'); return; }
     let storageUid;
     try {
       storageUid = await ensureStorageSession();
@@ -1339,22 +1179,34 @@ async function uploadDoc(category) {
       toast(e.message);
       return;
     }
-    const safeName = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
-    const path = cloud.storage.sharedPath(storageUid, `docs/${category}/${Date.now()}_${safeName}`);
-    const result = await cloud.storage.upload(path, file, { contentType: file.type || 'application/octet-stream' });
-    if (result.error) { toast('上传失败：' + result.error.message); return; }
-    const { error } = await cloud.database.from('documents').insert({
-      name: file.name,
-      category,
-      storage_path: path,
-      file_size: file.size,
-      owner_id: currentUser.memberId,
-      owner_name: currentUser.name || null,
-    });
-    if (error) { toast('记录失败：' + error.message); return; }
-    toast('已上传');
-    await loadDocs();
-    renderDocs();
+    const safeName = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_').slice(-100);
+    const path = cloud.storage.sharedPath(storageUid, `docs/${category}/${crypto.randomUUID()}_${safeName}`);
+    const btns = document.querySelectorAll('.doc-upload-btn');
+    btns.forEach(btn => btn.disabled = true);
+    toast('正在上传，请稍候');
+    try {
+      const result = await cloud.storage.upload(path, file, { contentType: file.type || 'application/octet-stream' });
+      if (result.error) throw result.error;
+      const { error } = await cloud.database.from('documents').insert({
+        name: file.name,
+        category,
+        storage_path: path,
+        file_size: file.size,
+        owner_id: currentUser.memberId,
+        owner_name: currentUser.name,
+      });
+      if (error) {
+        await cloud.storage.remove([path]);
+        throw error;
+      }
+      await loadDocs();
+      renderDocs();
+      toast('文件已保存');
+    } catch (e) {
+      toast('上传失败：' + (e.message || e));
+    } finally {
+      btns.forEach(btn => btn.disabled = false);
+    }
   };
   input.click();
 }
@@ -1362,31 +1214,38 @@ async function uploadDoc(category) {
 async function downloadDoc(id) {
   const d = allDocs.find(x => x.id === id);
   if (!d) return;
-  try { await ensureStorageSession(); } catch (e) { toast(e.message); return; }
-  const { data, error } = await cloud.storage.createSignedUrl(d.storage_path, 3600);
-  if (error) { toast('获取下载链接失败'); return; }
-  window.open(data.url || data, '_blank');
+  try {
+    await ensureStorageSession();
+    const { data, error } = await cloud.storage.createSignedUrl(d.storage_path, 60);
+    if (error) throw error;
+    window.open(data.url || data, '_blank', 'noopener');
+  } catch (e) {
+    toast('下载失败：' + (e.message || e));
+  }
 }
 
 async function deleteDoc(id) {
   const d = allDocs.find(x => x.id === id);
   if (!d) return;
   if (!confirm(`确定删除「${d.name}」？`)) return;
-  try { await ensureStorageSession(); } catch (e) { toast(e.message); return; }
-  // 删除文件 + 删除记录（仅上传者可删）
-  await cloud.storage.remove([d.storage_path]);
-  const { data, error } = await cloud.database.from('documents').delete().eq('id', id).select();
-  if (error || data.length === 0) { toast('删除失败（可能不是你的文件）'); return; }
-  toast('已删除');
-  await loadDocs();
-  renderDocs();
+  try {
+    await ensureStorageSession();
+    const removed = await cloud.storage.remove([d.storage_path]);
+    if (removed.error) throw removed.error;
+    const { error } = await cloud.database.from('documents').delete().eq('id', id);
+    if (error) throw error;
+    await loadDocs();
+    renderDocs();
+    toast('文件已删除');
+  } catch (e) {
+    toast('删除失败：' + (e.message || e));
+  }
 }
 
-// ===== AI 口述建任务（仅管理员） =====
+// ===== AI 口述建任务 =====
 let aiParsedResult = null;
 
 function renderAI() {
-  if (currentRole !== 'admin') { toast('仅管理员可使用 AI 口述'); navTo('calendar'); return; }
   const content = document.getElementById('content');
   content.innerHTML = `
     <div class="cal-head"><div class="cal-title">AI 口述建任务 AI Assist</div></div>
@@ -1420,7 +1279,7 @@ async function aiParse() {
   resultBox.innerHTML = '<div style="color:var(--hint);">AI 正在理解你的任务…</div>';
 
   try {
-    const systemPrompt = '你是一个中文日程解析助手。请从用户的一句话任务描述中提取结构化信息，只输出一个合法的 JSON 对象（不要任何多余文字、不要 markdown 代码块、不要解释）。JSON 字段与规则如下：\n{\n  "type": "event" 或 "todo",\n  "title": "简洁明确的标题",\n  "start": "开始时间的 ISO 字符串，若无法确定则为 null",\n  "end": "结束时间的 ISO 字符串，若无法确定则为 null",\n  "date": "全天事件或待办截止日，格式 YYYY-MM-DD，若无法确定则为 null",\n  "duration_hours": 持续时间的小时数（数字），无法确定则为 null,\n  "urgent": true 或 false,\n  "important": true 或 false,\n  "note": "补充说明，没有则为 null"\n}\n判定规则：\n1. 有时间点且像会议/约会/课程/提醒 → type 为 "event"，给出 start 和 end。\n2. 无具体时间点、或像"完成/处理/提交"某事项 → type 为 "todo"，给出 date（截止日）。\n3. urgent 与 important 按四象限判断：含"马上/立刻/紧急/尽快/今天/今天就要"→urgent=true；含"重要/关键/必须/客户/老板/上线"→important=true。默认二者为 false。\n4. 若描述里有明确时长（如"1小时""两小时""到3点"），计算 end 或 duration_hours。\n5. 所有时间以用户提供的"当前时间"为基准推算，不要凭空猜测年份。
+    const systemPrompt = `你是一个中文日程解析助手。请从用户的一句话任务描述中提取结构化信息，只输出一个合法的 JSON 对象（不要任何多余文字、不要 markdown 代码块、不要解释）。JSON 字段与规则如下：\n{\n  "type": "event" 或 "todo",\n  "title": "简洁明确的标题",\n  "start": "开始时间的 ISO 字符串，若无法确定则为 null",\n  "end": "结束时间的 ISO 字符串，若无法确定则为 null",\n  "date": "全天事件或待办截止日，格式 YYYY-MM-DD，若无法确定则为 null",\n  "duration_hours": 持续时间的小时数（数字），无法确定则为 null,\n  "urgent": true 或 false,\n  "important": true 或 false,\n  "note": "补充说明，没有则为 null"\n}\n判定规则：\n1. 有时间点且像会议/约会/课程/提醒 → type 为 "event"，给出 start 和 end。\n2. 无具体时间点、或像"完成/处理/提交"某事项 → type 为 "todo"，给出 date（截止日）。\n3. urgent 与 important 按四象限判断：含"马上/立刻/紧急/尽快/今天/今天就要"→urgent=true；含"重要/关键/必须/客户/老板/上线"→important=true。默认二者为 false。\n4. 若描述里有明确时长（如"1小时""两小时""到3点"），计算 end 或 duration_hours。\n5. 所有时间以用户提供的"当前时间"为基准推算，不要凭空猜测年份。`;
     const now = new Date();
     const userPrompt = `当前时间：${now.toLocaleString('zh-CN')}。请分析这句话：${input}`;
 
@@ -1541,43 +1400,21 @@ async function aiConfirm() {
 }
 
 // ===== 邀请码管理 =====
-async function showInviteManage() {
-  if (currentRole !== 'admin') { toast('仅管理员可管理邀请码'); return; }
-  const { data } = await cloud.database.from('invite_codes').select('*').order('id', { ascending: true });
-  const list = data || [];
-  document.getElementById('inviteList').innerHTML = list.length === 0 ? '暂无邀请码' : list.map(c => `• <b>${escapeHtml(c.code)}</b>（${escapeHtml(c.display_name || '未绑定姓名')} · ${c.role === 'admin' ? '管理员' : '成员'}）`).join('<br>');
-  document.getElementById('inviteModal').classList.add('active');
-}
-
-function closeInviteModal() { document.getElementById('inviteModal').classList.remove('active'); }
-
-async function createInviteCode() {
-  const name = document.getElementById('newInviteName').value.trim();
-  const role = document.getElementById('newInviteRole').value;
-  if (!name) { toast('请输入员工姓名'); return; }
-  const code = 'XT' + Math.random().toString(36).substring(2, 8).toUpperCase();
-  const { error } = await cloud.database.from('invite_codes').insert({ code, role, display_name: name, max_uses: 1, created_by: currentUser.name || 'system' });
-  if (error) { toast('生成失败：' + error.message); return; }
-  toast('已生成邀请码：' + code + '（' + name + '）');
-  showInviteManage();
-}
-
 function escapeHtml(s) {
   return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 // ===== 启动 =====
-(function init() {
-  const saved = localStorage.getItem('xitong_session');
-  if (saved) {
-    try {
-      const s = JSON.parse(saved);
-      currentUser = { name: s.name, role: s.role, memberId: s.memberId };
-      currentRole = s.role || 'member';
+(async function init() {
+  if (!cloud) { document.getElementById('loginError').textContent = '云服务暂不可用，请刷新页面重试'; return; }
+  try {
+    const { data } = await cloud.auth.getSession();
+    if (data?.user?.id) {
+      currentUser = { name: '工作室', memberId: data.user.id, email: data.user.email || '' };
       showApp();
-    } catch (e) {
-      localStorage.removeItem('xitong_session');
     }
+  } catch (e) {
+    console.warn('读取登录会话失败', e);
   }
 })();
 </script>
