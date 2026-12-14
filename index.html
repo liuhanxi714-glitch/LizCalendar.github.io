@@ -4,13 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>曦统日志 · 项目跟进日程</title>
-<script src="https://fastly.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script>
-// CDN 加载失败自动回退（国内网络访问 jsdelivr 可能被拦截）
-if (typeof WorkBuddyCloud === 'undefined') {
-  document.write('<script src="https://unpkg.com/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"><\/script>');
-}
-</script>
 <style>
 :root {
   --teal-50: #E1F5EE;
@@ -163,6 +156,10 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
 .user-role { font-size: 11px; color: var(--hint); }
 .logout-btn { color: var(--muted); font-size: 13px; padding: 6px 10px; border-radius: 6px; }
 .logout-btn:hover { background: var(--bg); color: var(--red); }
+.backup-actions { display: flex; gap: 6px; }
+.backup-actions button { padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--teal-600); white-space: nowrap; }
+.backup-actions button:hover { background: var(--teal-50); }
+.storage-note { margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--teal-100); border-radius: 10px; background: var(--teal-50); color: var(--teal-800); font-size: 12px; }
 
 /* 主体布局 */
 .main { flex: 1; display: flex; overflow: hidden; }
@@ -441,42 +438,11 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
   .content { padding: 12px; }
   .day-cell { min-height: 60px; }
   .event-pill { font-size: 10px; }
+  .backup-actions button { padding: 5px 7px; font-size: 11px; }
 }
 </style>
 </head>
 <body>
-
-<!-- 登录页 -->
-<div id="authView" class="auth-wrap">
-  <div class="auth-card">
-    <div class="auth-logo">
-      <span class="mark">曦</span>
-      <h1>曦统日志</h1>
-      <p>Xitong Log · 项目跟进日程</p>
-    </div>
-
-    <!-- 工作室邮箱登录 -->
-    <div id="stepInvite" class="auth-step active">
-      <div class="field">
-        <label>工作室邮箱</label>
-        <input id="loginEmail" type="email" value="auralogx_admin@163.com" readonly autocomplete="email">
-      </div>
-      <button class="btn-primary" id="sendCodeBtn" onclick="sendLoginCode()">获取验证码</button>
-      <div class="field" id="codeField" style="display:none;">
-        <label>邮箱验证码</label>
-        <input id="loginCode" inputmode="numeric" autocomplete="one-time-code" placeholder="输入收到的验证码">
-      </div>
-      <div class="field" id="newPasswordField" style="display:none;">
-        <label>首次使用：设置登录密码</label>
-        <input id="newPassword" type="password" autocomplete="new-password" minlength="12" placeholder="至少 12 位，仅用于开通账号">
-      </div>
-      <button class="btn-primary" id="verifyCodeBtn" style="display:none;" onclick="verifyLoginCode()">登录</button>
-      <div class="auth-tip">登录后可管理日程、待办和文件。</div>
-    </div>
-
-    <div class="auth-error" id="loginError"></div>
-  </div>
-</div>
 
 <!-- 主应用 -->
 <div id="appView" class="app">
@@ -493,10 +459,13 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
       <div class="user-avatar" id="avatar"></div>
       <div>
         <div class="user-name" id="userName"></div>
-        <div class="user-role" id="userRole">个人工作室</div>
+        <div class="user-role" id="userRole">当前浏览器保存</div>
       </div>
     </div>
-    <button class="logout-btn" onclick="logout()">退出</button>
+    <div class="backup-actions">
+      <button onclick="exportBackup()">导出备份</button>
+      <button onclick="importBackup()">导入备份</button>
+    </div>
   </div>
 
   <div class="main">
@@ -509,7 +478,7 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
         <span class="count" id="todoCount">0</span>
       </button>
       <button class="nav-item" id="navAI" onclick="navTo('ai')">
-        <span class="ico">🤖</span> AI 口述 AI
+        <span class="ico">✍️</span> 快捷录入
       </button>
       <button class="nav-item" onclick="navTo('quadrant')">
         <span class="ico">🎯</span> 四象限 Priority
@@ -568,24 +537,176 @@ input, textarea, select { font-family: inherit; font-size: 14px; }
 <div class="toast" id="toast"></div>
 
 <script>
-// ===== 云服务初始化 =====
-let cloud = null;
-try {
-  if (typeof WorkBuddyCloud === 'undefined') {
-    throw new Error('SDK 未加载：WorkBuddyCloud 未定义（可能是 CDN 被网络拦截）');
-  }
-  cloud = WorkBuddyCloud.createWorkBuddyCloud({
-    endpoint: "https://xitong-riji-93912.app.workbuddy.host",
-    oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
-    publishableKey: "wbpk_RyqOoXJnJc88vka3YfyrH6_h6MxWC3AugnPuH0Ez5TpUCKSu5fkfHfs",
+// ===== 当前浏览器的本地数据库 =====
+const DB_NAME = 'xitong-calendar-local-v1';
+const TABLES = ['events', 'todos', 'documents', 'files'];
+let dbPromise;
+function openLocalDb() {
+  if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      for (const name of TABLES) {
+        if (!request.result.objectStoreNames.contains(name)) {
+          request.result.createObjectStore(name, { keyPath: 'id', autoIncrement: name !== 'files' });
+        }
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch(error => { dbPromise = null; throw error; });
+  return dbPromise;
+}
+async function localRead(table) {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(table, 'readonly').objectStore(table).getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
-} catch (e) {
-  console.error('云服务初始化失败:', e);
-  window.__cloudInitError = (e && e.message) ? e.message : String(e);
+}
+async function localGet(table, id) {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(table, 'readonly').objectStore(table).get(id);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function localWrite(table, action, value) {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(table, 'readwrite');
+    const request = tx.objectStore(table)[action](value);
+    let result;
+    request.onsuccess = () => { result = request.result; };
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('本地保存失败'));
+  });
+}
+function localTable(table) {
+  return {
+    select() { return localQuery(table, 'select'); },
+    insert(value) { return localQuery(table, 'insert', value); },
+    update(value) { return localQuery(table, 'update', value); },
+    delete() { return localQuery(table, 'delete'); },
+  };
+}
+function localQuery(table, action, payload) {
+  let filter = () => true;
+  let sort = null;
+  const query = {
+    eq(key, value) { filter = row => row[key] === value; return query; },
+    order(key, options = {}) { sort = (a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * (options.ascending ? 1 : -1); return query; },
+    select() { return query; },
+    then(resolve, reject) { return execute().then(resolve, reject); },
+  };
+  async function execute() {
+    try {
+      if (action === 'insert') {
+        const row = { created_at: new Date().toISOString(), completed: false, ...payload };
+        const id = await localWrite(table, 'add', row);
+        return { data: [{ ...row, id }], error: null };
+      }
+      const rows = (await localRead(table)).filter(filter);
+      if (action === 'select') return { data: sort ? rows.sort(sort) : rows, error: null };
+      if (action === 'update') {
+        for (const row of rows) await localWrite(table, 'put', { ...row, ...payload });
+        return { data: rows.map(row => ({ ...row, ...payload })), error: null };
+      }
+      for (const row of rows) await localWrite(table, 'delete', row.id);
+      return { data: rows, error: null };
+    } catch (error) { return { data: null, error }; }
+  }
+  return query;
+}
+const cloud = { database: { from: localTable } };
+
+async function saveLocalFile(file, category) {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['documents', 'files'], 'readwrite');
+    const request = tx.objectStore('documents').add({
+      name: file.name, category, file_size: file.size,
+      created_at: new Date().toISOString(), owner_name: '工作室',
+    });
+    request.onsuccess = () => tx.objectStore('files').put({ id: request.result, blob: file });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('文件保存失败'));
+  });
+}
+async function deleteLocalFile(id) {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['documents', 'files'], 'readwrite');
+    tx.objectStore('documents').delete(id);
+    tx.objectStore('files').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('文件删除失败'));
+  });
+}
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+async function exportBackup() {
+  try {
+    const [events, todos, documents, files] = await Promise.all(TABLES.map(localRead));
+    const packedFiles = [];
+    for (const file of files) packedFiles.push({ id: file.id, dataUrl: await blobToDataUrl(file.blob) });
+    const backup = { format: 'xitong-calendar-backup', version: 1, exportedAt: new Date().toISOString(), events, todos, documents, files: packedFiles };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `曦统日志备份-${fmtDate(new Date())}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('备份已下载');
+  } catch (error) { toast('导出失败：' + (error.message || error)); }
+}
+function importBackup() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (backup.format !== 'xitong-calendar-backup' || backup.version !== 1 || !TABLES.every(name => Array.isArray(backup[name]))) throw new Error('不是有效的曦统日志备份');
+      if (!confirm('导入会替换此浏览器现有的日程、待办和文件。请先导出当前备份。确定继续？')) return;
+      const decoded = [];
+      for (const item of backup.files) {
+        if (!Number.isInteger(item.id) || typeof item.dataUrl !== 'string' || !item.dataUrl.startsWith('data:')) throw new Error('备份中的文件无效');
+        decoded.push({ id: item.id, blob: await (await fetch(item.dataUrl)).blob() });
+      }
+      const db = await openLocalDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(TABLES, 'readwrite');
+        for (const name of TABLES) tx.objectStore(name).clear();
+        for (const name of ['events', 'todos', 'documents']) {
+          for (const row of backup[name]) tx.objectStore(name).put(row);
+        }
+        for (const row of decoded) tx.objectStore('files').put(row);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('导入失败'));
+      });
+      await loadAll();
+      toast('备份已导入');
+    } catch (error) { toast('导入失败：' + (error.message || error)); }
+  };
+  input.click();
 }
 
 // ===== 全局状态 =====
-let currentUser = null;
+let currentUser = { name: '工作室', memberId: 'local' };
 let currentView = 'month';
 let currentDate = new Date();
 let allEvents = [];
@@ -608,73 +729,14 @@ function fmtDateTimeLocal(d) {
 function fmtShort(d) { return (d.getMonth()+1) + '/' + d.getDate(); }
 function weekDayCN(d) { return ['日','一','二','三','四','五','六'][d.getDay()]; }
 
-// ===== 工作室邮箱登录 =====
-let pendingLoginOtp = null;
-async function sendLoginCode() {
-  const emailInput = document.getElementById('loginEmail');
-  const email = emailInput.value.trim().toLowerCase();
-  const err = document.getElementById('loginError');
-  if (!email || !emailInput.checkValidity()) { err.textContent = '请输入有效邮箱'; return; }
-  if (!cloud) { err.textContent = '云服务暂不可用，请刷新页面重试'; return; }
-  const btn = document.getElementById('sendCodeBtn');
-  btn.disabled = true;
-  try {
-    const sent = await cloud.auth.sendOtp({ email });
-    if (sent.error) throw sent.error;
-    pendingLoginOtp = { email, ...sent.data };
-    document.getElementById('codeField').style.display = '';
-    document.getElementById('newPasswordField').style.display = sent.data.isExistingUser ? 'none' : '';
-    document.getElementById('verifyCodeBtn').style.display = '';
-    err.textContent = '';
-    toast('验证码已发送');
-  } catch (e) {
-    err.textContent = '发送失败：' + (e.message || e);
-  } finally {
-    btn.disabled = false;
-  }
-}
-async function verifyLoginCode() {
-  const err = document.getElementById('loginError');
-  const code = document.getElementById('loginCode').value.trim();
-  if (!pendingLoginOtp || !code) { err.textContent = '请先获取并输入验证码'; return; }
-  const password = document.getElementById('newPassword').value;
-  if (!pendingLoginOtp.isExistingUser && password.length < 12) { err.textContent = '首次使用请设置至少 12 位密码'; return; }
-  const btn = document.getElementById('verifyCodeBtn');
-  btn.disabled = true;
-  try {
-    const completed = await cloud.auth.verifyOtp({
-      email: pendingLoginOtp.email,
-      verificationId: pendingLoginOtp.verificationId,
-      isExistingUser: pendingLoginOtp.isExistingUser,
-      token: code,
-      password: pendingLoginOtp.isExistingUser ? undefined : password,
-    });
-    if (completed.error) throw completed.error;
-    const user = completed.data?.user || (await cloud.auth.getSession()).data?.user;
-    if (!user?.id) throw new Error('无法读取登录会话');
-    pendingLoginOtp = null;
-    currentUser = { name: '工作室', memberId: user.id, email: user.email || '' };
-    err.textContent = '';
-    showApp();
-  } catch (e) {
-    err.textContent = '登录失败：' + (e.message || e);
-  } finally {
-    btn.disabled = false;
-  }
-}
+// ===== 直接进入工作室日历 =====
 function showApp() {
-  document.getElementById('authView').style.display = 'none';
   document.getElementById('appView').classList.add('active');
   document.getElementById('avatar').textContent = '曦';
   document.getElementById('userName').textContent = '工作室';
-  document.getElementById('userRole').textContent = '个人工作室';
+  document.getElementById('userRole').textContent = '当前浏览器保存';
   loadAll();
 }
-async function logout() {
-  await cloud.auth.signOut();
-  location.reload();
-}
-
 // ===== 数据加载 =====
 async function loadAll() {
   await Promise.all([loadEvents(), loadTodos(), loadDocs()]);
@@ -1115,7 +1177,7 @@ const DOC_CATEGORIES = [
 function renderDocs() {
   const content = document.getElementById('content');
   let html = `<div class="cal-head"><div class="cal-title">项目文档库 Documents</div></div>`;
-  html += `<div style="color:var(--muted);font-size:13px;margin-bottom:16px;">按交付物类型分类整理，上传后可在登录设备间查看和下载。</div>`;
+  html += `<div class="storage-note">文件保存在当前浏览器。更换设备、使用无痕模式或清除网站数据前，请点击右上角“导出备份”。</div>`;
   html += `<div class="doc-cats">`;
 
   DOC_CATEGORIES.forEach(cat => {
@@ -1159,12 +1221,6 @@ function formatSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + 'MB';
 }
 
-async function ensureStorageSession() {
-  const { data: session, error } = await cloud.auth.getSession();
-  if (error || !session?.user?.id) throw new Error('登录已过期，请重新登录');
-  return session.user.id;
-}
-
 async function uploadDoc(category) {
   const input = document.createElement('input');
   input.type = 'file';
@@ -1172,33 +1228,11 @@ async function uploadDoc(category) {
     const file = input.files?.[0];
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) { toast('文件不能超过 20 MB'); return; }
-    let storageUid;
-    try {
-      storageUid = await ensureStorageSession();
-    } catch (e) {
-      toast(e.message);
-      return;
-    }
-    const safeName = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_').slice(-100);
-    const path = cloud.storage.sharedPath(storageUid, `docs/${category}/${crypto.randomUUID()}_${safeName}`);
     const btns = document.querySelectorAll('.doc-upload-btn');
     btns.forEach(btn => btn.disabled = true);
     toast('正在上传，请稍候');
     try {
-      const result = await cloud.storage.upload(path, file, { contentType: file.type || 'application/octet-stream' });
-      if (result.error) throw result.error;
-      const { error } = await cloud.database.from('documents').insert({
-        name: file.name,
-        category,
-        storage_path: path,
-        file_size: file.size,
-        owner_id: currentUser.memberId,
-        owner_name: currentUser.name,
-      });
-      if (error) {
-        await cloud.storage.remove([path]);
-        throw error;
-      }
+      await saveLocalFile(file, category);
       await loadDocs();
       renderDocs();
       toast('文件已保存');
@@ -1215,10 +1249,14 @@ async function downloadDoc(id) {
   const d = allDocs.find(x => x.id === id);
   if (!d) return;
   try {
-    await ensureStorageSession();
-    const { data, error } = await cloud.storage.createSignedUrl(d.storage_path, 60);
-    if (error) throw error;
-    window.open(data.url || data, '_blank', 'noopener');
+    const file = await localGet('files', id);
+    if (!file?.blob) throw new Error('文件内容不存在');
+    const url = URL.createObjectURL(file.blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = d.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) {
     toast('下载失败：' + (e.message || e));
   }
@@ -1229,11 +1267,7 @@ async function deleteDoc(id) {
   if (!d) return;
   if (!confirm(`确定删除「${d.name}」？`)) return;
   try {
-    await ensureStorageSession();
-    const removed = await cloud.storage.remove([d.storage_path]);
-    if (removed.error) throw removed.error;
-    const { error } = await cloud.database.from('documents').delete().eq('id', id);
-    if (error) throw error;
+    await deleteLocalFile(id);
     await loadDocs();
     renderDocs();
     toast('文件已删除');
@@ -1242,15 +1276,15 @@ async function deleteDoc(id) {
   }
 }
 
-// ===== AI 口述建任务 =====
+// ===== 离线快捷录入 =====
 let aiParsedResult = null;
 
 function renderAI() {
   const content = document.getElementById('content');
   content.innerHTML = `
-    <div class="cal-head"><div class="cal-title">AI 口述建任务 AI Assist</div></div>
+    <div class="cal-head"><div class="cal-title">快捷录入</div></div>
     <div class="ai-card">
-      <div class="ai-tip">用一句话描述任务，AI 自动判断是「日程」还是「待办」并提取时间。例如：<br>· "明天下午3点和客户开周会，1小时"<br>· "周五前完成 WeKron AI 识别验收"</div>
+      <div class="ai-tip">输入一句话，页面会按日期和时间整理成日程或待办。请在确认前核对结果。例如：<br>· "明天下午3点和客户开周会，1小时"<br>· "周五前完成 WeKron AI 识别验收"</div>
       <textarea id="aiInput" rows="3" placeholder="口述你的任务…" style="width:100%;padding:12px;border:1px solid var(--border);border-radius:12px;outline:none;resize:vertical;font-size:15px;"></textarea>
       <div class="field" style="margin-top:12px;">
         <label>待办四象限（仅待办时生效，手动指定）</label>
@@ -1262,7 +1296,7 @@ function renderAI() {
           <option value="noturgent-notimportant">不紧急不重要</option>
         </select>
       </div>
-      <button class="btn-primary" id="aiParseBtn" onclick="aiParse()" style="margin-top:12px;">🔍 识别</button>
+      <button class="btn-primary" id="aiParseBtn" onclick="aiParse()" style="margin-top:12px;">🔍 整理</button>
       <div id="aiResult" style="margin-top:16px;"></div>
     </div>`;
 }
@@ -1271,54 +1305,46 @@ async function aiParse() {
   const input = document.getElementById('aiInput').value.trim();
   const resultBox = document.getElementById('aiResult');
   if (!input) { toast('请输入任务描述'); return; }
-  if (!cloud) { resultBox.innerHTML = '<div style="color:var(--red);">云服务未初始化，请刷新重试</div>'; return; }
 
-  const btn = document.getElementById('aiParseBtn');
-  btn.disabled = true;
-  btn.textContent = '识别中…';
-  resultBox.innerHTML = '<div style="color:var(--hint);">AI 正在理解你的任务…</div>';
-
-  try {
-    const systemPrompt = `你是一个中文日程解析助手。请从用户的一句话任务描述中提取结构化信息，只输出一个合法的 JSON 对象（不要任何多余文字、不要 markdown 代码块、不要解释）。JSON 字段与规则如下：\n{\n  "type": "event" 或 "todo",\n  "title": "简洁明确的标题",\n  "start": "开始时间的 ISO 字符串，若无法确定则为 null",\n  "end": "结束时间的 ISO 字符串，若无法确定则为 null",\n  "date": "全天事件或待办截止日，格式 YYYY-MM-DD，若无法确定则为 null",\n  "duration_hours": 持续时间的小时数（数字），无法确定则为 null,\n  "urgent": true 或 false,\n  "important": true 或 false,\n  "note": "补充说明，没有则为 null"\n}\n判定规则：\n1. 有时间点且像会议/约会/课程/提醒 → type 为 "event"，给出 start 和 end。\n2. 无具体时间点、或像"完成/处理/提交"某事项 → type 为 "todo"，给出 date（截止日）。\n3. urgent 与 important 按四象限判断：含"马上/立刻/紧急/尽快/今天/今天就要"→urgent=true；含"重要/关键/必须/客户/老板/上线"→important=true。默认二者为 false。\n4. 若描述里有明确时长（如"1小时""两小时""到3点"），计算 end 或 duration_hours。\n5. 所有时间以用户提供的"当前时间"为基准推算，不要凭空猜测年份。`;
-    const now = new Date();
-    const userPrompt = `当前时间：${now.toLocaleString('zh-CN')}。请分析这句话：${input}`;
-
-    let full = '';
-    for await (const chunk of cloud.llm.chat.completions.create({
-      model: 'glm-5.4',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      stream: true,
-      response_format: { type: 'json_object' },
-    })) {
-      const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
-      if (delta && delta.content) full += delta.content;
+  const today = new Date();
+  let date = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const explicitDate = input.match(/(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})/);
+  if (explicitDate) date = new Date(+explicitDate[1], +explicitDate[2] - 1, +explicitDate[3]);
+  else if (input.includes('后天')) date.setDate(date.getDate() + 2);
+  else if (input.includes('明天')) date.setDate(date.getDate() + 1);
+  else {
+    const weekday = input.match(/(?:下)?周([一二三四五六日天])/);
+    if (weekday) {
+      const target = '一二三四五六日'.indexOf(weekday[1] === '天' ? '日' : weekday[1]) + 1;
+      let delta = (target - (date.getDay() || 7) + 7) % 7;
+      if (input.includes('下周')) delta += 7;
+      else if (delta === 0) delta = 7;
+      date.setDate(date.getDate() + delta);
     }
-
-    // 解析 JSON
-    let parsed;
-    try {
-      const cleaned = full.replace(/```json|```/g, '').trim();
-      parsed = JSON.parse(cleaned);
-    } catch (e) {
-      resultBox.innerHTML = `<div style="color:var(--red);">AI 返回格式异常：${escapeHtml(full.slice(0,200))}</div>`;
-      btn.disabled = false; btn.textContent = '🔍 识别';
-      return;
-    }
-
-    aiParsedResult = parsed;
-    resultBox.innerHTML = renderAIResult(parsed);
-  } catch (e) {
-    const msg = (e && e.message) ? e.message : String(e);
-    resultBox.innerHTML = `<div style="color:var(--red);">识别失败：${escapeHtml(msg)}</div>`;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '🔍 识别';
   }
+  const time = input.match(/(上午|下午|晚上|中午)?\s*(\d{1,2})(?::|点)(\d{1,2})?/);
+  let parsed = {
+    type: time ? 'event' : 'todo', title: input,
+    date: explicitDate || /今天|明天|后天|周[一二三四五六日天]/.test(input) ? fmtDate(date) : null,
+    urgent: /马上|立刻|紧急|尽快|今天/.test(input),
+    important: /重要|关键|必须|客户|上线/.test(input),
+    note: null,
+  };
+  if (time) {
+    let hour = +time[2];
+    const minute = +(time[3] || 0);
+    if ((time[1] === '下午' || time[1] === '晚上') && hour < 12) hour += 12;
+    if (time[1] === '中午' && hour < 11) hour += 12;
+    if (hour > 23 || minute > 59) { resultBox.textContent = '时间格式无效，请修改描述'; return; }
+    date.setHours(hour, minute, 0, 0);
+    const duration = input.match(/(\d+(?:\.\d+)?)\s*小时/);
+    const hours = duration ? +duration[1] : 1;
+    parsed.start = date.toISOString();
+    parsed.end = new Date(date.getTime() + hours * 3600000).toISOString();
+  }
+  aiParsedResult = parsed;
+  resultBox.innerHTML = renderAIResult(parsed);
 }
-
 function renderAIResult(p) {
   const type = p.type === 'event' ? '📅 日程' : '✅ 待办';
   let detail = '';
@@ -1399,22 +1425,20 @@ async function aiConfirm() {
   }
 }
 
-// ===== 邀请码管理 =====
+// ===== 文本转义 =====
 function escapeHtml(s) {
   return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 // ===== 启动 =====
 (async function init() {
-  if (!cloud) { document.getElementById('loginError').textContent = '云服务暂不可用，请刷新页面重试'; return; }
   try {
-    const { data } = await cloud.auth.getSession();
-    if (data?.user?.id) {
-      currentUser = { name: '工作室', memberId: data.user.id, email: data.user.email || '' };
-      showApp();
-    }
-  } catch (e) {
-    console.warn('读取登录会话失败', e);
+    await openLocalDb();
+    if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+    showApp();
+  } catch (error) {
+    document.body.innerHTML = '<div style="padding:32px">此浏览器无法保存数据，请关闭无痕模式或允许网站存储后刷新页面。</div>';
+    console.error('本地数据库初始化失败', error);
   }
 })();
 </script>
